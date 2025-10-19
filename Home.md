@@ -1,0 +1,3 @@
+Notes
+
+ThickC.initializeLoader(this);
