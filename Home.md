@@ -12,3 +12,4 @@ vs
 
                     .enabledExtensionNames(extensionsCheckResult.getExtensionsToLoadBuffer().address());
 
+Remove getPhysicalBindingForAction from Testbed
