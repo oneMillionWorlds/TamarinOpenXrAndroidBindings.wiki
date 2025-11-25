@@ -95,20 +95,65 @@ The c binding requires native memory. MemoryStack provides an easy and efficient
 
 Structs are conceptually similar to java objects but considerably lower level; they are a contiguous section of memory that contains some complex object. TamarinOpenXrAndroidBindings allows for allocating structs both on the stack (fast, short lived), backend by java managed memory (slow, automatically garbage collected) or native allocated (probably moderate speed, a pain, has to be manaually freed, probably not a good idea)
 
-#### Allocating on the stack
+#### Allocating structs on the stack
 
      try (MemoryStack stack = MemoryStack.stackGet().push()) {
-         // this pushes a stack frame, memory can be allocated here
+         XrSystemGetInfo xrSystemGetInfo = XrSystemGetInfo.malloc(stack)
+                            .type$Default()
+                            .next(NULL)
+                            .formFactor(XrFormFactor.FORM_FACTOR_HEAD_MOUNTED_DISPLAY);
+
+         // use xrSystemGetInfo  in some openXR call
     }
 
+**Don't do this:**
 
-LWJGL differences
+     try (MemoryStack stack = MemoryStack.stackGet().push()) {
+         this.xrSystemGetInfo = XrSystemGetInfo.malloc(stack)
+                            .type$Default()
+                            .next(NULL)
+                            .formFactor(XrFormFactor.FORM_FACTOR_HEAD_MOUNTED_DISPLAY)
+    }
 
-                    .enabledExtensionCount(extensionsCheckResult.getNumberOfExtensionsToLoad())
-                    .enabledExtensionNames(extensionsCheckResult.getExtensionsToLoadBuffer().address());
+as after the stack frame exits this.xrSystemGetInfo will have its memory reallocated for other structs to use (so if you read it later it will contain junk)
 
-vs 
+Note there are calloc and malloc versions of each allocation. `calloc` will allocate the memory and clear it (so everything starts with zeros) whereas `malloc` will leave whatever memory was there to begin with. However malloc will throw an exception if a struct is used without all of its setters being called so it is the recommended approach to use.
 
-                    .enabledExtensionNames(extensionsCheckResult.getExtensionsToLoadBuffer().address());
+#### Allocating a long lived struct
 
-Remove getPhysicalBindingForAction from Testbed
+If a struct is going to be kept long term (usually not the case) you can instead allocate it in its own direct memory. This is still native memory but it is separate from the stack and long lived
+
+    XrSystemGetInfo systemInfo = XrSystemGetInfo.create();
+
+Note it is very important that the java object (in this case systemInfo) is retained for as long as the memory will be used to ensure it is not garbage collected
+
+Do do:
+
+    this.systemInfo = XrSystemGetInfo.create();
+
+    // later
+    someCallOtherStuctMethod(this.systemInfo.address())
+
+Do not do
+
+    this.systemInfoAddress = XrSystemGetInfo.create().address();
+
+    // later
+    someCallOtherStuctMethod(this.systemInfoAddress)
+
+
+### Buffers
+
+Buffers are used to hold primarives (ints, longs etc) and are used both for giving values to OpenXR and for OpenXR to return them to us
+
+#### Allocating buffers on the stack
+
+     try (MemoryStack stack = MemoryStack.stackGet().push()) {
+         LongBufferView bufferFor5Longs = stack.mallocLong(5);
+     }
+
+#### Allocating long lived buffers
+
+    LongBufferView bufferFor5Longs = LongBufferView.createLongBufferView(5)
+
+Just like structs it is important to keep a reference to the LongBufferView for as long as you want the memory to not be garbage collected
